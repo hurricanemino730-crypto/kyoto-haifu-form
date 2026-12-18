@@ -1,0 +1,126 @@
+<!doctype html><html lang=ja><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>配布物依頼書作成｜リビング京都</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f6f6;color:#16333d;font:15px/1.7 system-ui;margin:0}header{background:#123845;color:white;padding:18px 6%;letter-spacing:2px}main{margin:42px auto;width:min(890px,92%)}h1{font-size:clamp(24px,4vw,34px);margin:5px 0}small,b{color:#08786e;font-weight:700}section{background:white;border:1px solid #dce4e5;border-radius:16px;padding:26px;margin:20px 0}h2{font-size:18px;margin:0 0 16px}button,.btn{background:#08776c;color:white;display:inline-block;padding:12px 24px;border-radius:9px;border:0;font:bold 15px system-ui;cursor:pointer}button:hover,.btn:hover{background:#115249}#zone{border:2px dashed #92bfba;text-align:center;background:#f4fbf9;border-radius:12px;padding:34px 10px}svg{display:block;margin:auto auto 12px}p{color:#536971;margin:8px 0}#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:15px}input,select{font:inherit;padding:9px;border:1px solid #c4d3d7;border-radius:6px;width:100%;color:inherit;background:white}#msg,.warn{color:#96430a;white-space:pre-line}table{width:100%;border-collapse:collapse;margin:16px 0}td,th{text-align:right;border-bottom:1px solid #dae5e7;padding:7px}td:nth-child(2){text-align:left}summary{cursor:pointer}#file{overflow-wrap:anywhere}label{font-size:14px}strong{font-size:22px}
+td input{min-width:65px;max-width:105px;padding:5px}td button{padding:5px;color:#943d17;background:#ffefe8}td button:hover{background:#ffdfcc}button:disabled{opacity:.45}section{overflow:auto}@media(max-width:560px){section{padding:12px}td,th{padding:3px;font-size:12px}}</style>
+<header>リビング京都　｜　折込業務</header><main><small>京都中央版　 /　 EXCEL</small><h1>配布物依頼書の作成</h1><p>申込書から実施部数を読み取り、配布グループを自動で選択します。</p>
+<section><details id=setup><summary id=status>初期設定　配布物依頼書のひな形を登録</summary><p>信頼できる未選択の配布物依頼書（.xlsm）を指定してください。マクロはそのまま引き継ぎます。ひな形のみこのブラウザに保存します。</p><input type=file id=tpl accept=".xlsm"><button id=clear>登録解除</button></details></section>
+<section><h2><b>01　</b>申込書を読み込む</h2><div id=zone><svg width="46" height="46" viewBox="0 0 48 48" fill="none" stroke="#08776c" stroke-width="2.5"><path d="M10 4h18l10 10v29H10zM28 4v11h10M24 36V20m-7 7 7-7 7 7"/></svg><label class=btn tabindex=0 for=src>申込書を選択</label><input hidden id=src type=file accept=".xlsx"><p id=file>または、ここに Excel ファイル（.xlsx）をドロップ</p></div><p><button id=manual>手入力で作成</button></p><div id=msg role=alert></div></section>
+<form hidden id=review><section><h2><b>02　</b>転記内容を確認</h2><p class=warn id=notice></p><div id=grid></div></section><section><h2><b>03　</b>配布グループと部数</h2><strong id=total></strong><table><thead><tr><th>番号</th><th>町丁</th><th>折込</th><th>実施</th><th></th></tr></thead><tbody id=rows></tbody></table><button type=button id=add>＋ 行を追加</button><p id=diff class=warn></p><button id=save>配布物依頼書を保存（.xlsm） ↓</button><p id=result role=status></p></section></form>
+<p>ファイルは端末内で処理します。申込書と出力データはサーバーに送信されません。</p></main>
+<script>
+const $=id=>document.getElementById(id),dec=x=>new TextDecoder().decode(x),enc=x=>new TextEncoder().encode(x),view=b=>new DataView(b.buffer,b.byteOffset,b.length)
+function check(x,m='対応するExcel形式ではありません'){if(!x)throw Error(m)}
+async function unpack(b){
+ let d=view(b),u=i=>d.getUint32(i,true),w=i=>d.getUint16(i,true),i=b.length-22,z=Object.create(null),size=0
+ while(i>0&&u(i)!=0x06054b50)i--
+ check(i>0&&w(i+10)<1500)
+ let n=w(i+10),p=u(i+16)
+ for(let j=0;j<n;j++){
+ let a=u(p+42),off=a+30+w(a+26)+w(a+28),name=dec(b.slice(p+46,p+46+w(p+28))),v=b.slice(off,off+u(p+20))
+ check((size+=u(p+24))<30000000&&[0,8].includes(w(p+10)))
+ if(w(p+10))v=new Uint8Array(await new Response(new Blob([v]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())
+ check(v.length===u(p+24));z[name]=v;p+=46+w(p+28)+w(p+30)+w(p+32)
+ }return z
+}
+function pack(z){
+ let parts=[],dir=[],offset=0,len=0
+ for(let [key,v] of Object.entries(z)){
+ let n=enc(key),c=-1;for(let x of v){c^=x;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0)}
+ let h=new Uint8Array(30),d=view(h);d.setUint32(0,0x04034b50,true);h[4]=20;h[7]=8;h[12]=33;d.setUint32(14,~c,true);for(let i of [18,22])d.setUint32(i,v.length,true);d.setUint16(26,n.length,true)
+ let t=new Uint8Array(46);view(t).setUint32(0,0x02014b50,true);t[4]=20;t.set(h.slice(4),6);view(t).setUint32(42,offset,true)
+ parts.push(h,n,v);dir.push(t,n);offset+=30+n.length+v.length;len+=46+n.length
+ }let end=new Uint8Array(22),e=view(end);e.setUint32(0,0x06054b50,true);for(let i of [8,10])e.setUint16(i,dir.length/2,true);e.setUint32(12,len,true);e.setUint32(16,offset,true);return new Blob([...parts,...dir,end],{type:'application/vnd.ms-excel.sheet.macroEnabled.12'})
+}
+const sheet='xl/worksheets/sheet1.xml',vml='xl/drawings/vmlDrawing1.vml',xml=b=>new DOMParser().parseFromString(dec(b).replace(/<rPh[^>]*>[\s\S]*?<\/rPh>/g,""),'application/xml'),col=n=>n>26?col(Math.floor((n-1)/26))+col((n-1)%26+1):String.fromCharCode(n+64)
+let links,lookup,revision=0;let base='',data,groups,sum
+try{base=base||localStorage.kyoto||''}catch{}
+function state(){$('setup').open=!base;$('status').textContent=base?'✓　ひな形を登録済み　／　変更':'初期設定　配布物依頼書のひな形を登録';$('review').hidden=true}
+state()
+const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0))
+$('tpl').onchange=async e=>{try{let b=new Uint8Array(await e.target.files[0].arrayBuffer());check(b.length<2000000);let z=await unpack(b);check(z[vml]&&z['xl/vbaProject.bin']&&dec(z[sheet]).includes('O35')&&!dec(z[vml]).includes('<x:Checked>1'))
+base=btoa(Array.from(b,x=>String.fromCharCode(x)).join(''));state();$('msg').textContent='';try{localStorage.kyoto=base}catch{$('msg').textContent='今回のみ登録しました'}}catch(err){$('msg').textContent=err.message}}
+$('clear').onclick=()=>{base='';state();$('tpl').value='';localStorage.removeItem('kyoto')}
+$('zone').ondragover=e=>e.preventDefault();$('zone').ondrop=e=>{e.preventDefault();read(e.dataTransfer.files[0])}
+$('src').onchange=e=>{let f=e.target.files[0];e.target.value='';if(f)read(f)}
+document.querySelector('.btn').onkeydown=e=>{if(e.key==='Enter')$('src').click()}
+$('manual').onclick=()=>read(null)
+async function read(f){
+ let token=++revision
+ 
+ $('review').hidden=true;$('msg').textContent='';$('file').textContent=f?.name||'手入力';$('result').textContent=''
+ try{
+ check(base,'先にひな形を登録してください。');let a={D2:'',D6:'',D7:'',H7:'B4',D3:''};if(f){check(/\.xlsx$/i.test(f.name)&&f.size<10000000)
+ let z=await unpack(new Uint8Array(await f.arrayBuffer())),ss=[...xml(z['xl/sharedStrings.xml']).querySelectorAll('si')].map(x=>x.textContent)
+ for(let c of xml(z[sheet]).querySelectorAll('c')){let v=c.querySelector('v')?.textContent||'';a[c.getAttribute('r')]=c.getAttribute('t')==='s'?ss[v]:c.querySelector('is')?.textContent||v}
+ check(a.B1?.includes('京都中央')&&a.G10==='実施部数'&&a.D10==='グループ','京都中央版の申込書と見出しが一致しません。')
+ }
+ let tmp=await unpack(bytes(base));if(token!==revision)return;data=tmp;links={};lookup={}
+ for(let shape of dec(data[vml]).split('<v:shape ')){let id=shape.match(/>(\d+)<\/font>/)?.[1],link=shape.match(/<x:FmlaLink>(\w+)</)?.[1];if(id&&link)links[id]=link}
+ groups=[];sum=0
+ for(let k in a)if(/^D\d+$/.test(k)&&+k.slice(1)>10&&/^\d{3}$/.test(a[k])){
+ let i=k.slice(1),q=+a['G'+i]||0,max=+a['F'+i],id=a[k],link=links[id];lookup[id]={max,name:a['H'+i]};if(!q)continue
+ 
+ groups.push({id,link,q,max,name:a['H'+i]});sum+=q
+ }
+
+ let val=k=>(a[k]||'').split(/[：:]/).pop().trim(),date=+a.D2?new Date((+a.D2-25569)*86400000).toISOString().slice(0,10):'',delivery=val('D6').match(/(\d+)月?\/?(\d+)日?(.*)/)||['','',''],size=val('H7').normalize('NFKC')
+ if(!/^(?:[AB][1-5]|D4)$/.test(size))size=''
+ $('notice').textContent=(f?.name.match(/20\d{6}/)?.[0]&& !f.name.includes(date.replaceAll('-',''))?'ファイル名と折込号が異なります。申込書 D2 を採用しました。\n':'')+(+a.D7<sum*1.03?'納品部数は予備3％込みの '+Math.ceil(sum*103/100).toLocaleString()+' 部を下回ります。申込書の数値を転記します。\n':'')+'配布方法は申込書の丸印を確認して選択してください。'
+ $('grid').replaceChildren()
+ for(let [key,label,value] of [['sponsor','スポンサー名',val('H4')||val('H2')],['day','配布日',date],['kind','配布方法',['','通常（リビング同配）','戸建','集合','飛出折込']],['size','サイズ',[size,...['A5','A4','A3','A2','A1','B5','B4','B3','B2','B1','D4'].filter(x=>x!==size)]],['agent','取扱店名','京都リビング新聞社'],['staff','営業担当',xml(data['xl/sharedStrings.xml']).querySelectorAll('si')[78]?.textContent||''],['tel','スポンサー電話（任意）',''],['month','搬入月',delivery[1]],['dd','搬入日',delivery[2]],['expected','申込部数',a.D3],['qty','搬入部数',a.D7],['weekday','搬入曜日（任意）',delivery[3]?.replace(/[（）()]/g,'')||''],['hour','搬入時刻（任意）',''],['note','備考',groups.filter(g=>g.q<g.max).map(g=>g.id+'は'+g.q.toLocaleString()+'部のみ').join('、')]]){
+ let l=document.createElement('label'),el=document.createElement(Array.isArray(value)?'select':'input');l.textContent=label;el.id=key;if(Array.isArray(value))value.forEach(x=>el.add(new Option(x||'選択してください',x)));else{if(key==='day')el.type='date';if(['month','dd','qty','expected'].includes(key)){el.type='number';el.min=1;el.max=key==='month'?12:key==='dd'?31:9999999}el.value=value}
+ el.required=!['note','tel','staff','weekday','hour'].includes(key);l.append(el);$('grid').append(l)}
+ $('rows').replaceChildren();$('expected').oninput=refresh
+ for(let g of groups.slice())addRow(g)
+ if(!$('rows').children.length)addRow({})
+ refresh()
+ $('review').hidden=false
+ }catch(e){$('msg').textContent=e.message}
+}
+function addRow(g){
+ let r=$('rows').insertRow();r.innerHTML='<td><input aria-label="グループ番号" required inputmode="numeric"></td><td></td><td></td><td><input aria-label="実施部数" required type=number min=1></td><td><button type=button>削除</button></td>'
+ let [id,q]=r.querySelectorAll('input');id.value=g.id||'';q.value=g.q||'';r.oninput=()=>refresh(true);r.querySelector('button').onclick=()=>{r.remove();refresh(true)}
+}
+$('add').onclick=()=>{addRow({});refresh()}
+function refresh(changed=false){
+ groups=[];sum=0;let bad='',seen=new Set()
+ for(let r of $('rows').children){
+ let [a,b]=r.querySelectorAll('input'),id=a.value.normalize('NFKC').trim(),q=+b.value,link=links[id],{name,max}=lookup[id]||{}
+ r.cells[1].textContent=name||'—';r.cells[2].textContent=max?.toLocaleString()||'—'
+ if(!/^\d{3}$/.test(id)||!link||+link.match(/\d+/)[0]<25||seen.has(link)||!Number.isInteger(q)||q<1||q>max)bad='中央版のグループ番号、重複、実施部数を確認してください。'
+ seen.add(link);sum+=q;groups.push({id,q,link,max});r.className=q<max?'warn':''
+ }
+ $('total').textContent=groups.length+' グループ　'+sum.toLocaleString()+' 部'
+ $('diff').textContent=bad||(!sum||sum!==+$('expected').value?'申込部数との差　'+(sum-$('expected').value).toLocaleString()+' 部':'')
+ $('save').disabled=!!$('diff').textContent
+ if(changed){let note=$('note');if(note.value===note.defaultAuto||note.value==='')note.value=groups.filter(g=>g.q<g.max).map(g=>g.id+'は'+g.q.toLocaleString()+'部のみ').join('、')}
+ $('note').defaultAuto=groups.filter(g=>g.q<g.max).map(g=>g.id+'は'+g.q.toLocaleString()+'部のみ').join('、')
+ $('result').textContent=''
+}
+$('review').onsubmit=e=>{
+ e.preventDefault()
+ try{
+ refresh();if($('save').disabled)return;let z={...data},s=dec(z[sheet]),v=dec(z[vml]),tot={},get=k=>$(k).value
+ function put(k,x,type='inlineStr'){
+ let re=new RegExp('<c r="'+k+'"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)')
+ check(re.test(s),'ひな形の '+k+' が見つかりません')
+ s=s.replace(re,(_,attrs,body)=>'<c r="'+k+'"'+attrs.replace(/ t="[^"]*"/,'')+' t="'+type+'">'+(type==='inlineStr'?'<is><t>'+String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</t></is>':(body||'').replace(/<v>.*?<\/v>/,'')+'<v>'+x+'</v>')+'</c>')
+ }
+ let [y,m,d]=get('day').split('-'),sz=get('size')
+ for(let [k,x] of Object.entries({C1:get('agent'),P2:get('staff'),C3:get('sponsor'),M3:'ＴＥＬ：'+get('tel'),C4:y+'年 '+Number(m)+'月 '+Number(d)+'日号',L4:get('kind').replace('通常（リビング同配）','リビング同配'),B36:get('note'),[sz==='D4'?'K6':'CDEFG'[5-Number(sz[1])]+(sz[0]==='A'?5:6)]:'◯'+sz}))put(k,x)
+ if(get('weekday'))put('E35','日（'+get('weekday')+'）');if(get('hour'))put('F35',get('hour'));put('B35',get('month'),'n');put('D35',get('dd'),'n');put('J35',get('qty'),'n')
+ let selected=new Set()
+ for(let g of groups){
+ let [,letters,r]=g.link.match(/^([A-Z]+)(\d+)$/),n=[...letters].reduce((a,b)=>a*26+b.charCodeAt(0)-64,0)
+ put(g.link,1,'b');put(col(n+17)+r,g.q,'n');put(col(n+34)+r,g.q,'n');tot[r]=(tot[r]||0)+g.q;selected.add(g.link)
+ }
+ for(let r in tot)put('O'+r,tot[r],'n');put('O35',sum,'n')
+ z[sheet]=enc(s);z[vml]=enc(v.replace(/<x:FmlaLink>(\w+)<\/x:FmlaLink>/g,(x,k)=>selected.has(k)?'<x:Checked>1</x:Checked>'+x:x))
+ let count=0
+ for(let k in z)if(k.startsWith('xl/ctrlProps/')){let t=dec(z[k]);if(selected.has(t.match(/fmlaLink="(\w+)"/)?.[1])){z[k]=enc(t.replace('<formControlPr ','<formControlPr checked="Checked" '));count++}}
+ check(count===groups.length,'チェックボックスの対応を確認できません。')
+ let a=document.createElement('a');a.href=URL.createObjectURL(pack(z));a.download='配布物依頼書.xlsm';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);$('result').textContent='作成しました。Excelで印刷前に内容をご確認ください。'
+ }catch(err){$('result').textContent=err.message}
+}
+</script></html>
